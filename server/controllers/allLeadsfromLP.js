@@ -2,7 +2,7 @@ import LandingPageModel from "../models/LandingPageModel.js";
 import { ApiError } from "../utils/ApiError.js";
 
 
-const getAllLeadsFromLP = async (req, res) => {
+const getAllLeadsFromLP = async (req, res, next) => {
     const employeeId = req.params.id;
     let { page = 1, limit = 20, searchQuery = "", dateQuery, stateQuery, experienceQuery, statusQuery } = req.query;
 
@@ -100,7 +100,7 @@ const updateLeadStatus = async (req, res, next) => {
         );
 
         if (!updatedLead) {
-            return next(new ApiError(404, "Lead not found"));
+            return next(new ApiError(400, "Lead not found"));
         }
 
         res.status(200).json({

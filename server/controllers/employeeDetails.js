@@ -3,42 +3,38 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { ApiError } from "../utils/ApiError.js";
 
-const employeeFetchId = async (req, res) => {
+const employeeFetchId = async (req, res, next) => {
     const employeeId = req.params.id;
     try {
         const employeeDetail = await EmployeeAuthModel.findOne({ Employee_Id: employeeId }).select("-Password");
         if (!employeeDetail) {
-            return res.status(404).json({ message: 'employeeDetail not found' });
+            return next(new ApiError(404, "Employee not found"));
         }
         res.json(employeeDetail);
-        console.log('Successfully fetched employeeDetail');
-
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error' });
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 }
 
-const employeeFetch = async (req, res) => {
+const employeeFetch = async (req, res, next) => {
     try {
         const employee = await EmployeeAuthModel.find().select('-Password');
         res.json(employee);
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error' });
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 }
 
-const employeeAuth = async (req, res) => {
+const employeeAuth = async (req, res, next) => {
     const { employeeCode, password } = req.body;
     if (!employeeCode || !password) {
-        return res.status(400).json({ error: 'Employee Code and Password are required' });
+        return next(new ApiError(400, "Employee Code and Password are required"));
     }
     try {
         // Find the employee in the database
         const employee = await EmployeeAuthModel.findOne({ Employee_Id: employeeCode });
         if (!employee) {
-            return res.status(401).json({ error: 'Invalid Employee Code or Password' });
+            return next(new ApiError(401, "Invalid Employee Code or Password"));
         }
 
         // Check if the password needs hashing
@@ -51,7 +47,7 @@ const employeeAuth = async (req, res) => {
         // Compare provided password with hashed password
         const isMatch = await bcrypt.compare(password, employee.Password);
         if (!isMatch) {
-            return res.status(401).json({ error: 'Invalid Employee Code or Password' });
+            return next(new ApiError(401, "Invalid Employee Code or Password"));
         }
 
         // Generate JWT token
@@ -68,13 +64,12 @@ const employeeAuth = async (req, res) => {
             token,
         });
 
-    } catch (err) {
-        console.error('Error during login:', err);
-        res.status(500).json({ error: 'Internal server error' });
+    } catch (error) {
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 };
 
-const addEmployees = async (req, res) => {
+const addEmployees = async (req, res, next) => {
     try {
         // Check the current document count in the collection
         const count = await EmployeeAuthModel.countDocuments();
@@ -88,13 +83,11 @@ const addEmployees = async (req, res) => {
             [Employee_Id, Employee_Name, Password, DOB, Designation, DOJ, Personal_Email, Office_Email, Phone, Profile_img]
                 .some((field) => field?.trim() === "")
         ) {
-            return res.status(400).json({error: "All fields are required"})
-            // throw new ApiError(400, "All fields are required.");
+            return next(new ApiError(404, "All fields are required."));
         }
-
         res.status(201).json({ message: "Employee added successfully.", employee: newEmployee });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 };
 

@@ -10,14 +10,18 @@ const fetchLeadsDetailsById = async (req, res, next) => {
         const employeeId = req.params.id;
         
         if (!employeeId) {
-            return next(new ApiError(400, "Employee ID is required"));
+            return next(new ApiError(404, "Employee ID is required"));
         }
 
         const leads = await LeadList.find({ employee_id: employeeId })
             .sort({ updatedAt: 1 });
 
         if (!leads || leads.length === 0) {
-            return next(new ApiError(404, `No leads found for employee ID: ${employeeId}`));
+            return res.status(200).json({
+                success: true,
+                message: `No leads found for Employee Id: ${employeeId}`,
+                data: []
+            })
         }
         res.status(200).json({
             success: true,
@@ -34,11 +38,11 @@ const updateLeadsDetails = async (req, res, next) => {
 
         // Validate leadData
         if (!Array.isArray(leadData) || leadData.length === 0) {
-            return next(new ApiError(400, "Lead data must be a non-empty array"));
+            return next(new ApiError(404, "Lead data must be a non-empty array"));
         }
 
         if (!leadData.every(lead => lead.id)) {
-            return next(new ApiError(400, "Each lead must have an id"));
+            return next(new ApiError(404, "Each lead must have an id"));
         }
 
         // Map through the lead data and update

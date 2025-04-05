@@ -15,7 +15,7 @@ const uploadOnCloudinary = async (localFilePath) => {
         const fileSize = fs.statSync(localFilePath).size;
         if (fileSize > 250 * 1024) {
             fs.unlinkSync(localFilePath); // Delete file if too large
-            throw new ApiError(400, "File size exceeds 250KB")
+            throw new ApiError(404, "File size exceeds 250KB")
         }
         const response = await cloudinary.uploader.upload(localFilePath, {
             resource_type: "image",

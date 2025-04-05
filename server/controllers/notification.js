@@ -61,7 +61,7 @@ const getNotification = async (req, res, next) => {
   }
 };
 
-const addEmployees = async (req, res, next) => {
+const addEmployeesToNotificationGroup = async (req, res, next) => {
   try {
     const { department, employeeIds } = req.body;
     if (!department || !employeeIds) {
@@ -100,4 +100,4 @@ const getAllNotification = async (req, res, next) => {
 
 
 
-export { postNotification, getNotification, addEmployees, getAllNotification };
+export { postNotification, getNotification, addEmployeesToNotificationGroup, getAllNotification };

@@ -31,7 +31,7 @@ const attendanceDetailsByEmployeeId = async (req, res, next) => {
         const employeeAttendance = attendanceRecords.filter(record => record.Employee_Id === employeeId);
 
         if (employeeAttendance.length === 0) {
-            throw new ApiError(404, "No attendance records found for this Employee ID")
+            throw new ApiError(400, "No attendance records found for this Employee ID")
         }
         res.json(employeeAttendance);
     } catch (error) {
@@ -78,7 +78,7 @@ const punches = async (req, res, next) => {
             if (updatedLog) {
                 return res.status(200).json({ message: "Clock-out successful", log: updatedLog });
             } else {
-                return res.status(404).json({ error: "No active clock-in log found for this employee. Please clock in first." });
+                return next(new ApiError(404, "No active clock-in log found for this employee. Please clock in first."));
             }
         }
     } catch (error) {

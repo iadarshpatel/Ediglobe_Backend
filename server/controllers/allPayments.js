@@ -16,7 +16,7 @@ const fetchPaymentById = async (paymentId) => {
         });
         return response.data;
     } catch (error) {
-        return next(new ApiError(500, "Failed to fetch payment details from Razorpay"));
+        throw new ApiError(500, "Failed to fetch payment details from Razorpay");
     }
 };
 
@@ -47,7 +47,7 @@ const fetchPaymentsBatch = async (pageSize, startingAfter = null) => {
         });
         return response.data;
     } catch (error) {
-        return next(new ApiError(500, "Failed to fetch payments batch from Razorpay"));
+        throw new ApiError(500, "Failed to fetch payments batch from Razorpay");
     }
 };
 
@@ -56,7 +56,7 @@ const paymentCount = async (req, res, next) => {
         const data = await fetchPaymentsBatch(100);
 
         if (!data.items) {
-            return next(new ApiError(500, "Invalid response structure from Razorpay"));
+            return next(new ApiError(400, "Invalid response structure from Razorpay"));
         }
 
         const today = moment().format('DD-MM-YYYY');

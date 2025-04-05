@@ -57,7 +57,7 @@ const deleteAccessControl = async (req, res, next) => {
         );
 
         if (!updatedAccessControl) {
-            return next(new ApiError(404, "Access control not found or role mismatch"))
+            return next(new ApiError(400, "Access control not found or role mismatch"))
         }
 
         // Step 2: Remove the role from EmployeeAuthModel (Test1)
