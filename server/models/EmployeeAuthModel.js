@@ -8,10 +8,14 @@ const employeeAuthSchema = new mongoose.Schema({
     Designation: { type: String, required: true },
     DOJ: { type: String },
     Personal_Email: { type: String, required: true },
-    Office_Email: { type: String},
-    Phone: { type: Number},
-    Profile_img: {type: String},
+    Office_Email: { type: String },
+    Phone: { type: Number },
+    Profile_img: { type: String },
     Role: { type: Array },
+    lastBirthdayEmailSent: {
+        type: String, 
+        default: null,
+    },
 });
 
 const EmployeeAuthModel = mongoose.model("employeesAuth", employeeAuthSchema);
