@@ -2,7 +2,6 @@ import express from "express"
 import cors from "cors"
 import cookieParser from "cookie-parser"
 import errorHandler from './middleware/errorHandler.js'
-import runBirthdayJob from "./cron/birthdayJob.js";
 
 const app = express()
 

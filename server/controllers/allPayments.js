@@ -1,10 +1,17 @@
 import dotenv from "dotenv";
 import moment from "moment/moment.js";
+import studentPaymentDetails from "../models/StudentPaymentDetails.js";
 import axios from "axios";
 import { ApiError } from "../utils/ApiError.js";
+import XLSX from "xlsx";
+import fs from "fs";
+import { v4 as uuidv4 } from 'uuid';
 
 dotenv.config();
-
+function generateUniqueId() {
+    const uuid = uuidv4().replace(/-/g, ''); // Remove hyphens from the UUID
+    return uuid.substring(0, 8); // Take the first 8 characters
+}
 
 const fetchPaymentById = async (paymentId) => {
     try {
@@ -131,4 +138,133 @@ const allPayments = async (req, res, next) => {
     }
 };
 
-export { allPayments, paymentSearch, paymentCount };  
+const addStudentPaymentDeatils = async (req, res, next) => {
+    try {
+        const { employeeDetails, paymentDetails, postPaymentDetails } = req.body;
+        const amountPending = paymentDetails.amountPitched - paymentDetails.amountPaid;
+
+        const newPayment = new studentPaymentDetails({
+            employeeDetails, paymentDetails,
+            postPaymentDetails: {
+                ...postPaymentDetails,
+                amountPending,
+            },
+            uniqueId: generateUniqueId(),
+        });
+        const savedData = await newPayment.save();
+        res.status(201).json({
+            studentPaymentData: savedData,
+        });
+    } catch (error) {
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
+    }
+}
+
+const updateStudentPaymentByPaymentId = async (req, res, next) => {
+    try {
+        const { paymentId, amountPitched, amountPaid, paymentStatus } = req.body;
+
+        if (!amountPaid || !paymentStatus) {
+            return next(new ApiError(400, "Something is Missing"));
+        }
+
+        const updatedPayment = await studentPaymentDetails.findOneAndUpdate(
+            { "paymentDetails.paymentId": paymentId },
+            {
+                $set: {
+                    "paymentDetails.amountPaid": amountPaid,
+                    "postPaymentDetails.paymentStatus": paymentStatus,
+                    "postPaymentDetails.amountPending": amountPitched - amountPaid,
+                },
+            }, { new: true }
+        );
+
+        if (!updatedPayment) {
+            return next(new ApiError(404, "Payment record not found"));
+        }
+        res.status(200).json({
+            message: "Payment updated successfully",
+            updatedPayment,
+        });
+    } catch (error) {
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
+    }
+}
+
+const bulkPostSalesPaymentDetails = async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return next(new ApiError(400, "No file provided"));
+      }
+  
+      const workbook = XLSX.readFile(req.file.path);
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const data = XLSX.utils.sheet_to_json(sheet);
+  
+      const updatedRecords = [];
+      const mismatchedPaymentIds = [];  // To track unmatched paymentIds
+  
+      for (let row of data) {
+        const { paymentId, amountPaid, paymentStatus } = row;
+  
+        if (!paymentId || amountPaid == null || !paymentStatus) {
+          return next(
+            new ApiError(
+              400,
+              `Missing required field(s) in row: ${JSON.stringify(row)}`
+            )
+          );
+        }
+  
+        const record = await studentPaymentDetails.findOne({
+          "paymentDetails.paymentId": paymentId,
+        });
+  
+        if (!record) {
+          mismatchedPaymentIds.push(paymentId);
+          continue;
+        }
+  
+        const amountPitched = record.paymentDetails.amountPitched;
+        const amountPending = amountPitched - amountPaid;
+  
+        const updated = await studentPaymentDetails.findOneAndUpdate(
+          { "paymentDetails.paymentId": paymentId },
+          {
+            $set: {
+              "paymentDetails.amountPaid": amountPaid,
+              "postPaymentDetails.amountPending": amountPending,
+              "postPaymentDetails.paymentStatus": paymentStatus,
+            },
+          },
+          { new: true }
+        );
+  
+        updatedRecords.push(updated);
+      }
+  
+      fs.unlinkSync(req.file.path);
+  
+      if (mismatchedPaymentIds.length > 0) {
+        return next(new ApiError(404, `PaymentId mismatch for: ${mismatchedPaymentIds.join(", ")}`));
+      }
+  
+      res.status(200).json({
+        message: "Bulk update completed",
+        updatedCount: updatedRecords.length,
+      });
+    } catch (error) {
+      return next(new ApiError(500, "Bulk update failed", [error.message]));
+    }
+};  
+
+const bulkStudentPaymentDeatils = async (req, res, next) => {
+    try {
+        
+    } catch (error) {
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
+    }
+}
+
+
+export { allPayments, paymentSearch, paymentCount, addStudentPaymentDeatils, updateStudentPaymentByPaymentId, bulkPostSalesPaymentDetails, bulkStudentPaymentDeatils };  

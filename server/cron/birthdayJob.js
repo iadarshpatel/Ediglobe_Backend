@@ -52,8 +52,8 @@ const runBirthdayJob = async () => {
 };
 
 // ⏰ Schedule to run at 9:00 AM every day
-cron.schedule('01 9 * * *', () => {
-  console.log("🎉 Running Birthday Mail Cron at 9:01 AM");
+cron.schedule('00 9 * * *', () => {
+  console.log("🎉 Running Birthday Mail Cron at 9:00 AM");
   runBirthdayJob();
 });
 
