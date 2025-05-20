@@ -94,6 +94,7 @@ const paymentCount = async (req, res, next) => {
         ).length
 
         res.json({
+            success: true,
             count: countTodayPayments,
             payments: capturedTodayPayments,
             salesCount: salesCount,
@@ -128,6 +129,7 @@ const allPayments = async (req, res, next) => {
         const totalMonths = Object.keys(monthlyCount);
 
         res.json({
+            success: true,
             paymentCount: employeePayments.length,
             monthlyCount: monthlyCount,
             payments: employeePayments,
@@ -141,6 +143,18 @@ const allPayments = async (req, res, next) => {
 const addStudentPaymentDeatils = async (req, res, next) => {
     try {
         const { employeeDetails, paymentDetails, postPaymentDetails } = req.body;
+        const { paymentId } = paymentDetails;
+
+        // Check if payment with the same paymentId already exists
+        const existing = await studentPaymentDetails.findOne({ "paymentDetails.paymentId": paymentId });
+
+        if (existing) {
+            return res.status(201).json({
+                message: "Payment already exists",
+                "alreadyExists": true,
+            });
+        }
+
         const amountPending = paymentDetails.amountPitched - paymentDetails.amountPaid;
 
         const newPayment = new studentPaymentDetails({
@@ -153,23 +167,50 @@ const addStudentPaymentDeatils = async (req, res, next) => {
         });
         const savedData = await newPayment.save();
         res.status(201).json({
-            studentPaymentData: savedData,
+            success: true,
+            message: "Payment saved successfully",
+            // studentPaymentData: savedData,
         });
     } catch (error) {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 }
 
-const updateStudentPaymentByPaymentId = async (req, res, next) => {
+const checkFillStatusByPaymentId = async (req, res, next) => {
     try {
-        const { paymentId, amountPitched, amountPaid, paymentStatus } = req.body;
+        const paymentId = req.params.id;
+        if (!paymentId) {
+            return next(new ApiError(400, "Payment ID is required"));
+        }
+        const checkPaymentFillDetails = await studentPaymentDetails.findOne({ "paymentDetails.paymentId": paymentId });
+        if (!checkPaymentFillDetails) {
+            return next(new ApiError(404, "Payment record not found"));
+        }
+        res.status(200).json({
+            success: true,
+            message: "Payment record found",
+            studentPaymentData: checkPaymentFillDetails,
+        });
+    } catch (error) {
+        return next(new ApiError(500, "Internal Server Error", [error.message]));
+    }
+}
 
-        if (!amountPaid || !paymentStatus) {
+const updatepostSalesPaymentDetailsById = async (req, res, next) => {
+    try {
+        const paymentId = req.params.id;
+        const { amountPitched, amountPaid, paymentStatus, Employee_Id } = req.body;
+
+        if (!paymentId) {
+            return next(new ApiError(400, "Payment ID is required"));
+        }
+
+        if (!amountPaid || !paymentStatus || !amountPitched || !Employee_Id) {
             return next(new ApiError(400, "Something is Missing"));
         }
 
         const updatedPayment = await studentPaymentDetails.findOneAndUpdate(
-            { "paymentDetails.paymentId": paymentId },
+            { "paymentDetails.paymentId": paymentId, "employeeDetails.Employee_Id": Employee_Id, },
             {
                 $set: {
                     "paymentDetails.amountPaid": amountPaid,
@@ -183,6 +224,7 @@ const updateStudentPaymentByPaymentId = async (req, res, next) => {
             return next(new ApiError(404, "Payment record not found"));
         }
         res.status(200).json({
+            success: true,
             message: "Payment updated successfully",
             updatedPayment,
         });
@@ -193,78 +235,195 @@ const updateStudentPaymentByPaymentId = async (req, res, next) => {
 
 const bulkPostSalesPaymentDetails = async (req, res, next) => {
     try {
-      if (!req.file) {
-        return next(new ApiError(400, "No file provided"));
-      }
-  
-      const workbook = XLSX.readFile(req.file.path);
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const data = XLSX.utils.sheet_to_json(sheet);
-  
-      const updatedRecords = [];
-      const mismatchedPaymentIds = [];  // To track unmatched paymentIds
-  
-      for (let row of data) {
-        const { paymentId, amountPaid, paymentStatus } = row;
-  
-        if (!paymentId || amountPaid == null || !paymentStatus) {
-          return next(
-            new ApiError(
-              400,
-              `Missing required field(s) in row: ${JSON.stringify(row)}`
-            )
-          );
+        if (!req.file) {
+            return next(new ApiError(400, "No file provided"));
         }
-  
-        const record = await studentPaymentDetails.findOne({
-          "paymentDetails.paymentId": paymentId,
+
+        const workbook = XLSX.readFile(req.file.path);
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(sheet);
+
+        const updatedRecords = [];
+        const mismatchedPaymentIds = [];
+
+        for (let row of data) {
+            const { paymentId, amountPaid, paymentStatus } = row;
+
+            if (!paymentId || amountPaid == null || !paymentStatus) {
+                return next(
+                    new ApiError(400, `Missing required field(s) in row: ${JSON.stringify(row)}`)
+                );
+            }
+
+            const record = await studentPaymentDetails.findOne({
+                "paymentDetails.paymentId": paymentId,
+            });
+
+            if (!record) {
+                mismatchedPaymentIds.push(paymentId);
+                continue;
+            }
+
+            const amountPitched = record.paymentDetails.amountPitched;
+            const amountPending = amountPitched - amountPaid;
+
+            const updated = await studentPaymentDetails.findOneAndUpdate(
+                { "paymentDetails.paymentId": paymentId },
+                {
+                    $set: {
+                        "paymentDetails.amountPaid": amountPaid,
+                        "postPaymentDetails.amountPending": amountPending,
+                        "postPaymentDetails.paymentStatus": paymentStatus,
+                    },
+                },
+                { new: true }
+            );
+
+            updatedRecords.push(updated);
+        }
+
+        fs.unlinkSync(req.file.path);
+
+        if (mismatchedPaymentIds.length > 0) {
+            return next(new ApiError(404, `PaymentId mismatch for: ${mismatchedPaymentIds.join(", ")}`));
+        }
+
+        res.status(200).json({
+            message: "Bulk update completed",
+            updatedCount: updatedRecords.length,
         });
-  
-        if (!record) {
-          mismatchedPaymentIds.push(paymentId);
-          continue;
-        }
-  
-        const amountPitched = record.paymentDetails.amountPitched;
-        const amountPending = amountPitched - amountPaid;
-  
-        const updated = await studentPaymentDetails.findOneAndUpdate(
-          { "paymentDetails.paymentId": paymentId },
-          {
-            $set: {
-              "paymentDetails.amountPaid": amountPaid,
-              "postPaymentDetails.amountPending": amountPending,
-              "postPaymentDetails.paymentStatus": paymentStatus,
-            },
-          },
-          { new: true }
-        );
-  
-        updatedRecords.push(updated);
-      }
-  
-      fs.unlinkSync(req.file.path);
-  
-      if (mismatchedPaymentIds.length > 0) {
-        return next(new ApiError(404, `PaymentId mismatch for: ${mismatchedPaymentIds.join(", ")}`));
-      }
-  
-      res.status(200).json({
-        message: "Bulk update completed",
-        updatedCount: updatedRecords.length,
-      });
     } catch (error) {
-      return next(new ApiError(500, "Bulk update failed", [error.message]));
+        return next(new ApiError(500, "Bulk update failed", [error.message]));
     }
-};  
+};
 
 const bulkStudentPaymentDeatils = async (req, res, next) => {
     try {
-        
+        if (!req.file) {
+            return next(new ApiError(400, "No file provided"));
+        }
+
+        const workbook = XLSX.readFile(req.file.path);
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(sheet, { defval: null });
+
+        const allowedHeaders = [
+            "Employee_Id", "Employee_Name", "studentName", "studentEmail",
+            "studentPhone", "studentWhatsAppNumber", "paymentId", "amountPitched",
+            "amountPaid", "domainOpted", "paymentDate", "lastDate"
+        ];
+
+        const sheetHeaders = Object.keys(data[0] || {});
+        const missingHeaders = allowedHeaders.filter(header => !sheetHeaders.includes(header));
+        const extraHeaders = sheetHeaders.filter(header => !allowedHeaders.includes(header));
+
+        if (missingHeaders.length > 0 || extraHeaders.length > 0) {
+            fs.unlinkSync(req.file.path);
+            return next(new ApiError(400,
+                `Missing Headers: ${missingHeaders.join(", ") || "None"} | 
+                Extra Headers: ${extraHeaders.join(", ") || "None"}`));
+        }
+
+        const insertedRecords = [];
+        const alreadyExistRecords = [];
+        const failedRecords = [];
+
+        for (let i = 0; i < data.length; i++) {
+            const row = data[i];
+            const rowNum = i + 2;
+
+            // Skip fully empty rows
+            if (Object.values(row).every(val => val === null || val === "")) continue;
+
+            const {
+                Employee_Id,
+                Employee_Name,
+                studentName,
+                studentEmail,
+                studentPhone,
+                studentWhatsAppNumber,
+                paymentId,
+                amountPitched,
+                amountPaid,
+                domainOpted,
+                paymentDate,
+                lastDate,
+            } = row;
+
+            if (
+                !paymentId || !amountPitched || amountPaid == null ||
+                !studentName || !studentEmail || !studentPhone || !studentWhatsAppNumber ||
+                !Employee_Id || !Employee_Name || !domainOpted || !paymentDate || !lastDate
+            ) {
+                failedRecords.push({ row: rowNum, paymentId, message: "Missing required fields" });
+                console.log(failedRecords);
+                continue;
+            }
+
+            const existing = await studentPaymentDetails.findOne({
+                "paymentDetails.paymentId": paymentId,
+                "employeeDetails.Employee_Id": Employee_Id
+            });
+
+            if (existing) {
+                alreadyExistRecords.push(paymentId);
+                continue;
+            }
+
+            try {
+                const newRecord = await studentPaymentDetails.create({
+                    employeeDetails: { Employee_Id, Employee_Name },
+                    paymentDetails: {
+                        studentName,
+                        studentEmail,
+                        studentPhone,
+                        studentWhatsAppNumber,
+                        paymentId,
+                        amountPitched,
+                        amountPaid,
+                        domainOpted,
+                        paymentDate
+                    },
+                    postPaymentDetails: {
+                        amountPending: amountPitched - amountPaid,
+                        lastDate,
+                    },
+                    uniqueId: generateUniqueId(),
+                });
+                insertedRecords.push(newRecord);
+            } catch (insertErr) {
+                failedRecords.push({ row: rowNum, paymentId, message: insertErr.message });
+            }
+        }
+
+        if (failedRecords.length > 0) {
+            const errorMessages = failedRecords.map((rec, index) =>
+                `${index + 1}. Row ${rec.row}${rec.paymentId ? ` (Payment ID: ${rec.paymentId})` : ''}: ${rec.message}`
+            );
+            return next(new ApiError(400, `Missing required fields:\n${errorMessages.join("\n")}`));
+        }
+
+
+        if (alreadyExistRecords.length > 0) {
+            fs.unlinkSync(req.file.path);
+            return next(new ApiError(400, `PaymentId already exists for: ${alreadyExistRecords.join(", ")}`));
+        }
+
+        fs.unlinkSync(req.file.path);
+
+        res.status(200).json({
+            success: true,
+            message: `Updated total ${data.length} payments in Database`,
+            insertedCount: insertedRecords.length,
+        });
+
     } catch (error) {
-        return next(new ApiError(500, "Internal Server Error", [error.message]));
+        if (req.file && fs.existsSync(req.file.path)) {
+            fs.unlinkSync(req.file.path);
+        }
+        return next(new ApiError(500, "Bulk upload failed", [error.message]));
     }
-}
+};
 
 
-export { allPayments, paymentSearch, paymentCount, addStudentPaymentDeatils, updateStudentPaymentByPaymentId, bulkPostSalesPaymentDetails, bulkStudentPaymentDeatils };  
+export { allPayments, paymentSearch, paymentCount, addStudentPaymentDeatils, updatepostSalesPaymentDetailsById, checkFillStatusByPaymentId, bulkPostSalesPaymentDetails, bulkStudentPaymentDeatils };  

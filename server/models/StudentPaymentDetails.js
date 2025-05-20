@@ -3,11 +3,13 @@ import mongoose from "mongoose";
 const StudentPaymentDetails = new mongoose.Schema({
   employeeDetails: {
     Employee_Id: { type: String, required: true, },
+    Employee_Name: { type: String, required: true, },
   },
   paymentDetails: {
     studentName: { type: String, required: true },
     studentEmail: { type: String, required: true },
     studentPhone: { type: Number, required: true },
+    studentWhatsAppNumber: { type: Number },
     paymentId: { type: String, required: true, unique: true },
     amountPitched: { type: Number, required: true },
     amountPaid: { type: Number, required: true },
