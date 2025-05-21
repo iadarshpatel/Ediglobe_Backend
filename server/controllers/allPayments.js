@@ -241,7 +241,45 @@ const bulkPostSalesPaymentDetails = async (req, res, next) => {
 
         const workbook = XLSX.readFile(req.file.path);
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const data = XLSX.utils.sheet_to_json(sheet);
+        const data = XLSX.utils.sheet_to_json(sheet, { defval: null });
+
+        // Step to check for duplicate paymentIds in uploaded file
+        const seen = new Set();
+        const duplicatePaymentIds = [];
+
+        for (let i = 0; i < data.length; i++) {
+            const row = data[i];
+            const paymentId = row.paymentId;
+
+            if (!paymentId) continue; // skip if no paymentId
+
+            if (seen.has(paymentId)) {
+                duplicatePaymentIds.push({ row: i + 2, paymentId }); // +2 because Excel rows start at 2
+            } else {
+                seen.add(paymentId);
+            }
+        }
+
+        if (duplicatePaymentIds.length > 0) {
+            const errorMessages = duplicatePaymentIds.map((dup, index) =>
+                `${index + 1}. Row ${dup.row} (Payment ID: ${dup.paymentId}) is duplicated in the uploaded file`
+            );
+            fs.unlinkSync(req.file.path);
+            return next(new ApiError(400, `Duplicate Payment IDs in uploaded file:\n${errorMessages.join("\n")}`));
+        }
+
+        const allowedHeaders = ["paymentId", "amountPaid", "paymentStatus"];
+
+        const sheetHeaders = Object.keys(data[0] || {});
+        const missingHeaders = allowedHeaders.filter(header => !sheetHeaders.includes(header));
+        const extraHeaders = sheetHeaders.filter(header => !allowedHeaders.includes(header));
+
+        if (missingHeaders.length > 0 || extraHeaders.length > 0) {
+            fs.unlinkSync(req.file.path);
+            return next(new ApiError(400,
+                `Missing Headers: ${missingHeaders.join(", ") || "None"} | 
+                Extra Headers: ${extraHeaders.join(", ") || "None"}`));
+        }
 
         const updatedRecords = [];
         const mismatchedPaymentIds = [];
@@ -255,16 +293,22 @@ const bulkPostSalesPaymentDetails = async (req, res, next) => {
                 );
             }
 
-            const record = await studentPaymentDetails.findOne({
-                "paymentDetails.paymentId": paymentId,
-            });
+            const existingPaymentId = await studentPaymentDetails.findOne({ "paymentDetails.paymentId": paymentId });
 
-            if (!record) {
+            if (!existingPaymentId) {
                 mismatchedPaymentIds.push(paymentId);
-                continue;
             }
+        }
+        
+        if (mismatchedPaymentIds.length > 0) {
+            fs.unlinkSync(req.file.path);
+            return next(new ApiError(400, `Payment IDs were not found in the database: ${mismatchedPaymentIds.join(", ")}`));
+        }
 
-            const amountPitched = record.paymentDetails.amountPitched;
+        for (let row of data) {
+            const { paymentId, amountPaid, paymentStatus } = row;
+            const existingPaymentId = await studentPaymentDetails.findOne({ "paymentDetails.paymentId": paymentId });
+            const amountPitched = existingPaymentId.paymentDetails.amountPitched;
             const amountPending = amountPitched - amountPaid;
 
             const updated = await studentPaymentDetails.findOneAndUpdate(
@@ -278,19 +322,15 @@ const bulkPostSalesPaymentDetails = async (req, res, next) => {
                 },
                 { new: true }
             );
-
             updatedRecords.push(updated);
         }
 
         fs.unlinkSync(req.file.path);
 
-        if (mismatchedPaymentIds.length > 0) {
-            return next(new ApiError(404, `PaymentId mismatch for: ${mismatchedPaymentIds.join(", ")}`));
-        }
-
         res.status(200).json({
-            message: "Bulk update completed",
+            success: true,
             updatedCount: updatedRecords.length,
+            message: `${updatedRecords.length} Bulk update completed`
         });
     } catch (error) {
         return next(new ApiError(500, "Bulk update failed", [error.message]));
@@ -306,6 +346,31 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
         const workbook = XLSX.readFile(req.file.path);
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const data = XLSX.utils.sheet_to_json(sheet, { defval: null });
+
+        // Step to check for duplicate paymentIds in uploaded file
+        const seen = new Set();
+        const duplicatePaymentIds = [];
+
+        for (let i = 0; i < data.length; i++) {
+            const row = data[i];
+            const paymentId = row.paymentId;
+
+            if (!paymentId) continue; // skip if no paymentId
+
+            if (seen.has(paymentId)) {
+                duplicatePaymentIds.push({ row: i + 2, paymentId }); // +2 because Excel rows start at 2
+            } else {
+                seen.add(paymentId);
+            }
+        }
+
+        if (duplicatePaymentIds.length > 0) {
+            const errorMessages = duplicatePaymentIds.map((dup, index) =>
+                `${index + 1}. Row ${dup.row} (Payment ID: ${dup.paymentId}) is duplicated in the uploaded file`
+            );
+            fs.unlinkSync(req.file.path);
+            return next(new ApiError(400, `Duplicate Payment IDs in uploaded file:\n${errorMessages.join("\n")}`));
+        }
 
         const allowedHeaders = [
             "Employee_Id", "Employee_Name", "studentName", "studentEmail",
@@ -327,6 +392,7 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
         const insertedRecords = [];
         const alreadyExistRecords = [];
         const failedRecords = [];
+        
 
         for (let i = 0; i < data.length; i++) {
             const row = data[i];
@@ -356,7 +422,6 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
                 !Employee_Id || !Employee_Name || !domainOpted || !paymentDate || !lastDate
             ) {
                 failedRecords.push({ row: rowNum, paymentId, message: "Missing required fields" });
-                console.log(failedRecords);
                 continue;
             }
 
@@ -402,7 +467,6 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
             );
             return next(new ApiError(400, `Missing required fields:\n${errorMessages.join("\n")}`));
         }
-
 
         if (alreadyExistRecords.length > 0) {
             fs.unlinkSync(req.file.path);
