@@ -1,6 +1,6 @@
 import { Router } from "express";
 import authenticate from "../middleware/authenticate.js";
-    import {postNotification, getNotification, addEmployeesToNotificationGroup, getAllNotification } from "../controllers/notification.js";
+import {postNotification, getNotification, addEmployeesToNotificationGroup, getAllNotification } from "../controllers/notification.js";
 
 const router = Router();
 

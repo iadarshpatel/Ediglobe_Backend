@@ -6,13 +6,13 @@ import { ApiError } from "../utils/ApiError.js";
 import XLSX from "xlsx";
 import fs from "fs";
 import { v4 as uuidv4 } from 'uuid';
+import { error } from "console";
 
 dotenv.config();
 function generateUniqueId() {
-    const uuid = uuidv4().replace(/-/g, ''); // Remove hyphens from the UUID
-    return uuid.substring(0, 8); // Take the first 8 characters
+    const uuid = uuidv4().replace(/-/g, ''); 
+    return uuid.substring(0, 8); 
 }
-
 const fetchPaymentById = async (paymentId) => {
     try {
         const response = await axios.get(`https://api.razorpay.com/v1/payments/${paymentId}`, {
@@ -26,7 +26,6 @@ const fetchPaymentById = async (paymentId) => {
         throw new ApiError(500, "Failed to fetch payment details from Razorpay");
     }
 };
-
 const paymentSearch = async (req, res, next) => {
     try {
         const { paymentId } = req.params;
@@ -39,7 +38,6 @@ const paymentSearch = async (req, res, next) => {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 };
-
 const fetchPaymentsBatch = async (pageSize, startingAfter = null) => {
     try {
         const response = await axios.get('https://api.razorpay.com/v1/payments', {
@@ -57,7 +55,6 @@ const fetchPaymentsBatch = async (pageSize, startingAfter = null) => {
         throw new ApiError(500, "Failed to fetch payments batch from Razorpay");
     }
 };
-
 const paymentCount = async (req, res, next) => {
     try {
         const data = await fetchPaymentsBatch(100);
@@ -105,7 +102,6 @@ const paymentCount = async (req, res, next) => {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 };
-
 const allPayments = async (req, res, next) => {
     try {
         const employeeId = req.params.id;
@@ -139,26 +135,26 @@ const allPayments = async (req, res, next) => {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 };
-
 const addStudentPaymentDeatils = async (req, res, next) => {
     try {
         const { employeeDetails, paymentDetails, postPaymentDetails } = req.body;
         const { paymentId } = paymentDetails;
 
-        // Check if payment with the same paymentId already exists
+        if (!req.body || Object.keys(req.body).length === 0) {
+            return next(new ApiError(400, "Request body cannot be empty"));
+        }
+
         const existing = await studentPaymentDetails.findOne({ "paymentDetails.paymentId": paymentId });
 
         if (existing) {
-            return res.status(201).json({
-                message: "Payment already exists",
-                "alreadyExists": true,
-            });
+            return next(new ApiError(409, "Payment already exists", [error.message]))
         }
 
         const amountPending = paymentDetails.amountPitched - paymentDetails.amountPaid;
 
         const newPayment = new studentPaymentDetails({
-            employeeDetails, paymentDetails,
+            employeeDetails,
+            paymentDetails,
             postPaymentDetails: {
                 ...postPaymentDetails,
                 amountPending,
@@ -169,13 +165,13 @@ const addStudentPaymentDeatils = async (req, res, next) => {
         res.status(201).json({
             success: true,
             message: "Payment saved successfully",
-            // studentPaymentData: savedData,
+            studentPaymentData: savedData,
         });
     } catch (error) {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
+
     }
 }
-
 const checkFillStatusByPaymentId = async (req, res, next) => {
     try {
         const paymentId = req.params.id;
@@ -195,7 +191,6 @@ const checkFillStatusByPaymentId = async (req, res, next) => {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 }
-
 const updatepostSalesPaymentDetailsById = async (req, res, next) => {
     try {
         const paymentId = req.params.id;
@@ -232,7 +227,6 @@ const updatepostSalesPaymentDetailsById = async (req, res, next) => {
         return next(new ApiError(500, "Internal Server Error", [error.message]));
     }
 }
-
 const bulkPostSalesPaymentDetails = async (req, res, next) => {
     try {
         if (!req.file) {
@@ -299,7 +293,7 @@ const bulkPostSalesPaymentDetails = async (req, res, next) => {
                 mismatchedPaymentIds.push(paymentId);
             }
         }
-        
+
         if (mismatchedPaymentIds.length > 0) {
             fs.unlinkSync(req.file.path);
             return next(new ApiError(400, `Payment IDs were not found in the database: ${mismatchedPaymentIds.join(", ")}`));
@@ -392,7 +386,7 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
         const insertedRecords = [];
         const alreadyExistRecords = [];
         const failedRecords = [];
-        
+
 
         for (let i = 0; i < data.length; i++) {
             const row = data[i];
@@ -462,6 +456,7 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
         }
 
         if (failedRecords.length > 0) {
+            fs.unlinkSync(req.file.path);
             const errorMessages = failedRecords.map((rec, index) =>
                 `${index + 1}. Row ${rec.row}${rec.paymentId ? ` (Payment ID: ${rec.paymentId})` : ''}: ${rec.message}`
             );
@@ -488,6 +483,5 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
         return next(new ApiError(500, "Bulk upload failed", [error.message]));
     }
 };
-
 
 export { allPayments, paymentSearch, paymentCount, addStudentPaymentDeatils, updatepostSalesPaymentDetailsById, checkFillStatusByPaymentId, bulkPostSalesPaymentDetails, bulkStudentPaymentDeatils };  
