@@ -235,7 +235,11 @@ const bulkPostSalesPaymentDetails = async (req, res, next) => {
 
         const workbook = XLSX.readFile(req.file.path);
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const data = XLSX.utils.sheet_to_json(sheet, { defval: null });
+        const data = XLSX.utils.sheet_to_json(sheet, { 
+            defval: null ,
+            raw: false,
+            dateNF: 'yyyy-mm-dd'
+        });
 
         // Step to check for duplicate paymentIds in uploaded file
         const seen = new Set();
@@ -339,7 +343,11 @@ const bulkStudentPaymentDeatils = async (req, res, next) => {
 
         const workbook = XLSX.readFile(req.file.path);
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const data = XLSX.utils.sheet_to_json(sheet, { defval: null });
+        const data = XLSX.utils.sheet_to_json(sheet, { 
+            defval: null ,
+            raw: false,
+            dateNF: 'yyyy-mm-dd'
+        });
 
         // Step to check for duplicate paymentIds in uploaded file
         const seen = new Set();

@@ -9,4 +9,4 @@ router.get('/all', authenticate, getAccessControlAll);
 router.get('/accessById/:id', authenticate,  getAccessControlById);
 router.delete('/:Employee_Id/:role', authenticate, deleteAccessControl);
 
-export default router;
+export default router;  

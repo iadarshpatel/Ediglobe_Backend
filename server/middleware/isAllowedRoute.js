@@ -10,7 +10,6 @@ const ROLE_HIERARCHY = {
 const checkRole = (requiredRole) => {
 
     return (req, res, next) => {
-        console.log(requiredRole);
         try {
             const { role } = req.user;
             if (!req.user) {
@@ -22,8 +21,9 @@ const checkRole = (requiredRole) => {
             const hasPermission = role.some(userRole =>
                 ROLE_HIERARCHY[userRole]?.includes(requiredRole)
             );
+            
             if (!hasPermission) {
-                return next(new ApiError(403, `${requiredRole} access required`));
+                return next(new ApiError(403, `${requiredRole} Access Required`));
             }
             next();
         } catch (error) {
@@ -32,7 +32,7 @@ const checkRole = (requiredRole) => {
     };
 };
 
-// Export specific role check middlewares
+// Middlewares Specific role check
 export const isSuperAdmin = checkRole('Super Admin');
 export const isAdmin = checkRole('Admin');
 export const isSales = checkRole('Sales');
