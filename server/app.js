@@ -35,8 +35,6 @@ app.use('/api/v1/notification', notificationRoutes);
 app.use('/api/v1/selfGenLeads', selfGenRoutes); 
 app.use('/api/v1/birthdays', birthdayRoutes);    
 
-
 app.use(errorHandler);
-
 
 export { app };
